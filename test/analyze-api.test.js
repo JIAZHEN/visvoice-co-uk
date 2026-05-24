@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { app, memory } from "../server/index.js";
+
+let server;
+let baseUrl;
+
+async function request(path, options = {}) {
+  const response = await fetch(`${baseUrl}${path}`, options);
+  const body = await response.json();
+  return { response, body };
+}
+
+describe("POST /api/analyze", () => {
+  before(async () => {
+    memory.users.length = 0;
+    memory.history.length = 0;
+    server = app.listen(0);
+    await new Promise((resolve) => server.once("listening", resolve));
+    const { port } = server.address();
+    baseUrl = `http://127.0.0.1:${port}`;
+  });
+
+  after(async () => {
+    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  });
+
+  it("rejects analysis without a logged-in user", async () => {
+    const form = new FormData();
+    form.append("sentenceId", "daily-1");
+    form.append("audio", new Blob([Buffer.from("audio")], { type: "audio/webm" }), "recording.webm");
+
+    const { response, body } = await request("/api/analyze", {
+      method: "POST",
+      body: form
+    });
+
+    assert.equal(response.status, 401);
+    assert.equal(body.message, "Login required");
+  });
+
+  it("analyzes an uploaded audio file and stores user history", async () => {
+    const email = `audio-${Date.now()}@pronview.test`;
+    const register = await request("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Audio Tester", email, password: "password123" })
+    });
+
+    const form = new FormData();
+    form.append("sentenceId", "daily-1");
+    form.append("audio", new Blob([Buffer.from(Array.from({ length: 2048 }, (_, index) => index % 255))], { type: "audio/webm" }), "recording.webm");
+
+    const analysis = await request("/api/analyze", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${register.body.token}` },
+      body: form
+    });
+
+    assert.equal(analysis.response.status, 200);
+    assert.equal(typeof analysis.body.overall, "number");
+    assert.equal(analysis.body.features.waveform.length, 48);
+    assert.ok(Array.isArray(analysis.body.issues));
+
+    const history = await request("/api/history", {
+      headers: { Authorization: `Bearer ${register.body.token}` }
+    });
+
+    assert.equal(history.response.status, 200);
+    assert.equal(history.body.length, 1);
+    assert.equal(history.body[0].sentenceId, "daily-1");
+    assert.equal(history.body[0].waveform.length, 48);
+  });
+});

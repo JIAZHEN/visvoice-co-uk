@@ -1,0 +1,12 @@
+{
+  "packages": ["nodejs@22", "git@latest"],
+  "shell": {
+    "init_hook": [],
+    "scripts": {
+      "install": "npm install",
+      "dev": "npm run dev",
+      "test": "npm test",
+      "build": "npm run build"
+    }
+  }
+}
