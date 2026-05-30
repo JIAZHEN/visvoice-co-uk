@@ -61,6 +61,8 @@ describe("POST /api/analyze", () => {
     assert.equal(typeof analysis.body.overall, "number");
     assert.equal(analysis.body.features.waveform.length, 48);
     assert.ok(Array.isArray(analysis.body.issues));
+    assert.equal(analysis.body.wordAccuracy, null);
+    assert.equal(analysis.body.transcription.source, "not_configured");
 
     const history = await request("/api/history", {
       headers: { Authorization: `Bearer ${register.body.token}` }
@@ -70,5 +72,34 @@ describe("POST /api/analyze", () => {
     assert.equal(history.body.length, 1);
     assert.equal(history.body[0].sentenceId, "daily-1");
     assert.equal(history.body[0].waveform.length, 48);
+  });
+
+  it("returns word-level correction when a transcript is available", async () => {
+    const email = `words-${Date.now()}@pronview.test`;
+    const register = await request("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Word Tester", email, password: "password123" })
+    });
+
+    const form = new FormData();
+    form.append("sentenceId", "daily-1");
+    form.append("transcriptText", "Could you tell where nearest stop is please");
+    form.append("audio", new Blob([Buffer.from(Array.from({ length: 2048 }, (_, index) => index % 255))], { type: "audio/webm" }), "recording.webm");
+
+    const analysis = await request("/api/analyze", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${register.body.token}` },
+      body: form
+    });
+
+    assert.equal(analysis.response.status, 200);
+    assert.equal(analysis.body.transcription.source, "override");
+    assert.equal(analysis.body.transcript, "Could you tell where nearest stop is please");
+    assert.equal(typeof analysis.body.wordAccuracy, "number");
+    assert.ok(analysis.body.wordFeedback.some((item) => item.status === "missing"));
+    assert.ok(analysis.body.wordFeedback.some((item) => item.status === "misread"));
+    assert.deepEqual(analysis.body.extraWords, ["please"]);
+    assert.ok(analysis.body.nextPractice.length > 0);
   });
 });

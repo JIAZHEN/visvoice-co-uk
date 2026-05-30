@@ -12,6 +12,7 @@ function App() {
   const [history, setHistory] = useState([]);
   const [result, setResult] = useState(null);
   const [recording, setRecording] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const [audioBlob, setAudioBlob] = useState(null);
   const [waveform, setWaveform] = useState(Array.from({ length: 48 }, () => 0.08));
   const [message, setMessage] = useState("");
@@ -113,20 +114,33 @@ function App() {
     if (!token) return setMessage("Create an account or login before analysis.");
     if (!audioBlob || !selected) return setMessage("Record your voice first.");
 
+    setAnalyzing(true);
+    setMessage("Uploading recording for server analysis...");
+
     const formData = new FormData();
     formData.append("sentenceId", selectedId);
     formData.append("audio", audioBlob, "recording.webm");
 
-    const response = await fetch("/api/analyze", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData
-    });
-    const data = await response.json();
-    if (!response.ok) return setMessage(data.message || "Analysis failed.");
+    try {
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData
+      });
+      const data = await parseJsonResponse(response);
+      if (!response.ok) {
+        setMessage(data.message || "Analysis failed.");
+        return;
+      }
 
-    setResult(data);
-    setWaveform(data.features.waveform);
+      setResult(data);
+      setWaveform(data.features.waveform);
+      setMessage("Analysis complete.");
+    } catch {
+      setMessage("Could not reach the analysis server. Make sure the backend is running.");
+    } finally {
+      setAnalyzing(false);
+    }
   }
 
   function saveSession(nextUser, nextToken) {
@@ -150,10 +164,15 @@ function App() {
         <div className="brand-lockup">
           <span className="logo-mark">PV</span>
           <div>
-          <p className="eyebrow">Backend Enhanced MVP</p>
-          <h1>PronView</h1>
+            <p className="eyebrow">Pronunciation Intelligence</p>
+            <strong>PronView</strong>
           </div>
         </div>
+        <nav className="site-nav" aria-label="Primary">
+          <a href="#product">Product</a>
+          <a href="#studio">Studio</a>
+          <a href="#account">Access</a>
+        </nav>
         <div className="account-chip">
           {user ? (
             <>
@@ -170,13 +189,57 @@ function App() {
         </div>
       </header>
 
+      <section className="hero-section">
+        <img src="/images/pronview-hero.jpg" alt="" />
+        <div className="hero-copy">
+          <p className="eyebrow">Accent coaching with protected server analysis</p>
+          <h1>See your pronunciation. Improve your spoken English.</h1>
+          <p>
+            PronView turns recordings into clear waveform, tone, stress, liaison and pause feedback so learners can practise with confidence.
+          </p>
+          <div className="hero-actions">
+            <a className="button-link primary-link" href="#studio">Open voice studio</a>
+            <a className="button-link ghost-link" href="#account">Create account</a>
+          </div>
+        </div>
+        <div className="hero-proof" aria-label="Product highlights">
+          <span>Server-side scoring</span>
+          <span>Learning history</span>
+          <span>Premium-ready</span>
+        </div>
+      </section>
+
+      <section id="product" className="product-section">
+        <div>
+          <p className="eyebrow">Built for serious learners</p>
+          <h2>From quick practice to professional accent analysis.</h2>
+        </div>
+        <div className="product-grid">
+          <article>
+            <span>01</span>
+            <strong>Record naturally</strong>
+            <p>Real-time waveform feedback helps learners feel rhythm while speaking.</p>
+          </article>
+          <article>
+            <span>02</span>
+            <strong>Compare securely</strong>
+            <p>Core scoring logic stays on the backend instead of being exposed in the browser.</p>
+          </article>
+          <article>
+            <span>03</span>
+            <strong>Track progress</strong>
+            <p>Accounts, history and sentence categories turn practice into a repeatable habit.</p>
+          </article>
+        </div>
+      </section>
+
       {!user && (
-        <div className="auth-banner">
+        <div id="account" className="auth-banner">
           <AuthPanel user={user} onSession={saveSession} compact />
         </div>
       )}
 
-      <section className="workspace">
+      <section id="studio" className="workspace">
         <Panel title="Voice Stage" tone="practice-panel">
           <div className="category-grid">
             {categories.map((category) => (
@@ -217,12 +280,12 @@ function App() {
             <button className={recording ? "danger" : "primary"} onClick={recording ? stopRecording : startRecording}>
               {recording ? "Stop" : "Record"}
             </button>
-            <button disabled={!audioBlob} onClick={analyze}>Analyze</button>
+            <button disabled={!audioBlob || analyzing} onClick={analyze}>{analyzing ? "Analyzing..." : "Analyze"}</button>
           </div>
 
+          {message && <p className="notice status-line">{message}</p>}
           <Waveform values={waveform} label="Your waveform" active={recording} />
           {audioBlob && <audio controls src={URL.createObjectURL(audioBlob)} />}
-          {message && <p className="notice">{message}</p>}
         </Panel>
 
         <Panel title="Signal Report" tone="analysis-panel">
@@ -238,6 +301,7 @@ function App() {
               <Metric label="Liaison" value={result.metrics.liaison} />
               <Metric label="Intonation" value={result.metrics.intonation} />
               <Metric label="Pause control" value={result.metrics.pauseControl} />
+              <CorrectionReport result={result} />
               <div className="issues">
                 {result.issues.map((issue) => (
                   <article key={issue.type}>
@@ -251,6 +315,7 @@ function App() {
             <div className="empty-state">
               <span className="empty-ring">00</span>
               <h2>Awaiting signal</h2>
+              {message && <p>{message}</p>}
             </div>
           )}
         </Panel>
@@ -263,6 +328,57 @@ function App() {
         <AdminPanel user={user} token={token} onCreated={(sentence) => setSentences((items) => [...items, sentence])} />
       </section>
     </main>
+  );
+}
+
+function CorrectionReport({ result }) {
+  return (
+    <div className="correction-report">
+      <div className="transcript-box">
+        <span>Transcript</span>
+        <p>{result.transcript || result.transcription?.message || "Set OPENAI_API_KEY for word-level transcription."}</p>
+      </div>
+
+      {typeof result.wordAccuracy === "number" && (
+        <Metric label="Word accuracy" value={result.wordAccuracy} />
+      )}
+
+      {result.pauseFeedback && (
+        <article className="coach-card">
+          <strong>{result.pauseFeedback.label}</strong>
+          <p>{result.pauseFeedback.tip}</p>
+        </article>
+      )}
+
+      {result.summary && <p className="coach-summary">{result.summary}</p>}
+
+      {result.wordFeedback?.length > 0 && (
+        <div className="word-grid">
+          {result.wordFeedback.map((item, index) => (
+            <article className={`word-card ${item.status}`} key={`${item.word}-${index}`}>
+              <span>{item.status}</span>
+              <strong>{item.word}</strong>
+              {item.heard && item.status !== "correct" && <em>heard: {item.heard}</em>}
+              <p>{item.tip}</p>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {result.extraWords?.length > 0 && (
+        <article className="coach-card">
+          <strong>Extra words detected</strong>
+          <p>{result.extraWords.join(", ")}</p>
+        </article>
+      )}
+
+      {result.nextPractice?.length > 0 && (
+        <article className="coach-card next-practice">
+          <strong>Practise next</strong>
+          <p>{result.nextPractice.join(" · ")}</p>
+        </article>
+      )}
+    </div>
   );
 }
 
@@ -405,6 +521,17 @@ function readStoredUser() {
     return JSON.parse(localStorage.getItem("pronview-user"));
   } catch {
     return null;
+  }
+}
+
+async function parseJsonResponse(response) {
+  const text = await response.text();
+  if (!text) return {};
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: text };
   }
 }
 

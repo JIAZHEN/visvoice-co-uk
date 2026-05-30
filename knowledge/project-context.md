@@ -76,6 +76,7 @@ npm test
 
 ## Implemented Frontend Features
 
+- Homepage: professional promotional landing hero using `public/images/pronview-hero.jpg`, product value cards, and nav anchors into the practice studio
 - Visual direction: distinctive pronunciation-studio UI with a bold voice stage, high-contrast signal report, grid-textured background, and expressive waveform treatment
 - Login and register UI visible near the top of the page for guests
 - Logged-in header state with user name, plan, and logout
@@ -99,6 +100,8 @@ npm test
 - `POST /api/auth/login`: login and return JWT
 - `GET /api/sentences`: list sentence library
 - `POST /api/analyze`: authenticated audio upload and server-side analysis
+- Optional OpenAI transcription on `/api/analyze` when `OPENAI_API_KEY` is configured; defaults to `gpt-4o-mini-transcribe`
+- Word-level alignment feedback: missing words, different words, extra words, word accuracy, pause coaching, and next-practice words
 - `GET /api/history`: authenticated user history
 - `POST /api/billing/checkout`: Stripe checkout or demo response if Stripe is not configured
 - `POST /api/admin/sentences`: admin-only sentence creation
@@ -113,7 +116,12 @@ npm test
 
 ## Audio Analysis Status
 
-The current analysis is an MVP server-side heuristic, not real phonetic AI. It extracts simple byte-derived features from uploaded audio:
+The current analysis is still not full phoneme-level accent correction, but it now combines two layers:
+
+- acoustic heuristics from uploaded audio
+- word-level correction from transcript-vs-target alignment
+
+The acoustic layer extracts:
 
 - energy
 - pitch-like variation
@@ -133,12 +141,24 @@ Then it compares those features with each sentence template and reports:
 - pause control
 - feedback issues such as wrong word stress, missing liaison, flat intonation, and too many pauses
 
-This keeps the core logic off the frontend, but it should be replaced or expanded for production-grade accent analysis.
+The word-level layer can detect:
+
+- missing words
+- different/misread words
+- extra words
+- word accuracy
+- pause coaching
+- next-practice words
+
+When `OPENAI_API_KEY` is present, the backend calls OpenAI Speech-to-Text at `/v1/audio/transcriptions`; when absent, word-level correction is unavailable unless tests or development calls pass `transcriptText`.
+
+This keeps the core logic off the frontend, but phoneme-level sound diagnosis is still needed for production-grade accent correction.
 
 Audio and wave comparison tests live in:
 
 - `test/audio-analysis.test.js`: unit tests for feature extraction, waveform buckets, stress scoring, and pronunciation comparison
 - `test/analyze-api.test.js`: integration tests for auth-gated audio upload, backend analysis, and history persistence
+- `test/word-alignment.test.js`: unit tests for transcript-vs-target alignment and correction feedback
 
 ## Storage Behavior
 
