@@ -17,6 +17,7 @@ import {
   extractAudioFeatures,
   findStressPeaks
 } from "./services/audioAnalysis.js";
+import { buildPhonemeDiagnosis } from "./services/phonemeDiagnosis.js";
 import { transcribeAudio } from "./services/transcription.js";
 import { buildCorrectionFeedback } from "./services/wordAlignment.js";
 
@@ -31,9 +32,65 @@ app.use(express.json());
 
 const sentenceSeeds = [
   {
+    id: "phonic-th-1",
+    text: "th",
+    category: "phonics",
+    mode: "phonics",
+    focus: "voiceless /θ/",
+    level: "Sound",
+    template: { energy: 0.42, pitch: 0.36, pauses: 0, duration: 1, stress: [0.5] }
+  },
+  {
+    id: "phonic-sh-1",
+    text: "sh",
+    category: "phonics",
+    mode: "phonics",
+    focus: "sh /ʃ/",
+    level: "Sound",
+    template: { energy: 0.44, pitch: 0.38, pauses: 0, duration: 1, stress: [0.5] }
+  },
+  {
+    id: "letter-a-1",
+    text: "a",
+    category: "letters",
+    mode: "letters",
+    focus: "long A /eɪ/",
+    level: "Letter",
+    template: { energy: 0.48, pitch: 0.42, pauses: 0, duration: 1.2, stress: [0.45] }
+  },
+  {
+    id: "letter-r-1",
+    text: "r",
+    category: "letters",
+    mode: "letters",
+    focus: "English /r/",
+    level: "Letter",
+    template: { energy: 0.46, pitch: 0.4, pauses: 0, duration: 1.1, stress: [0.5] }
+  },
+  {
+    id: "word-think-1",
+    text: "think",
+    category: "words",
+    mode: "words",
+    focus: "/θ/ vs /s/",
+    level: "Word",
+    template: { energy: 0.52, pitch: 0.44, pauses: 0, duration: 1.3, stress: [0.35, 0.7] }
+  },
+  {
+    id: "word-station-1",
+    text: "station",
+    category: "words",
+    mode: "words",
+    focus: "STAY-shun",
+    level: "Word",
+    template: { energy: 0.58, pitch: 0.48, pauses: 0, duration: 1.5, stress: [0.25, 0.58] }
+  },
+  {
     id: "daily-1",
     text: "Could you tell me where the nearest station is?",
     category: "daily",
+    mode: "sentences",
+    focus: "connected speech",
     level: "A2",
     template: { energy: 0.55, pitch: 0.48, pauses: 2, duration: 4.2, stress: [0.2, 0.55, 0.82] }
   },
@@ -41,6 +98,8 @@ const sentenceSeeds = [
     id: "business-1",
     text: "Let's schedule a quick follow-up meeting for Thursday.",
     category: "business",
+    mode: "sentences",
+    focus: "business rhythm",
     level: "B1",
     template: { energy: 0.62, pitch: 0.52, pauses: 1, duration: 4.8, stress: [0.18, 0.48, 0.78] }
   },
@@ -48,6 +107,8 @@ const sentenceSeeds = [
     id: "interview-1",
     text: "I improved the customer onboarding process in my previous role.",
     category: "interview",
+    mode: "sentences",
+    focus: "interview clarity",
     level: "B2",
     template: { energy: 0.66, pitch: 0.58, pauses: 2, duration: 5.6, stress: [0.15, 0.38, 0.68, 0.86] }
   },
@@ -55,6 +116,8 @@ const sentenceSeeds = [
     id: "ielts-1",
     text: "The chart illustrates a steady increase in renewable energy consumption.",
     category: "IELTS",
+    mode: "sentences",
+    focus: "IELTS intonation",
     level: "C1",
     template: { energy: 0.68, pitch: 0.56, pauses: 2, duration: 6.1, stress: [0.16, 0.42, 0.7, 0.9] }
   }
@@ -75,8 +138,11 @@ const userSchema = new mongoose.Schema(
 
 const sentenceSchema = new mongoose.Schema(
   {
+    id: { type: String, unique: true, sparse: true },
     text: String,
     category: String,
+    mode: String,
+    focus: String,
     level: String,
     template: Object
   },
@@ -110,8 +176,11 @@ async function connectDatabase() {
   try {
     await mongoose.connect(process.env.MONGODB_URI);
     mongoReady = true;
-    const count = await Sentence.countDocuments();
-    if (!count) await Sentence.insertMany(sentenceSeeds);
+    await Promise.all(
+      sentenceSeeds.map((sentence) =>
+        Sentence.updateOne({ id: sentence.id }, { $setOnInsert: sentence }, { upsert: true })
+      )
+    );
     console.log("MongoDB connected");
   } catch (error) {
     console.warn("MongoDB unavailable, using in-memory storage:", error.message);
@@ -170,7 +239,10 @@ async function listSentences() {
 }
 
 async function findSentence(id) {
-  if (mongoReady) return Sentence.findById(id);
+  if (mongoReady) {
+    const query = mongoose.Types.ObjectId.isValid(id) ? { $or: [{ _id: id }, { id }] } : { id };
+    return Sentence.findOne(query);
+  }
   return memory.sentences.find((sentence) => sentence.id === id);
 }
 
@@ -246,10 +318,12 @@ app.post("/api/analyze", auth(), upload.single("audio"), async (req, res) => {
     features,
     template: sentence.template
   });
+  const phonemeFeedback = buildPhonemeDiagnosis({ wordFeedback: correction.wordFeedback });
   const overall = correction.wordAccuracy == null ? comparison.overall : Math.round(comparison.overall * 0.65 + correction.wordAccuracy * 0.35);
   const result = {
     ...comparison,
     ...correction,
+    phonemeFeedback,
     overall,
     transcription,
     features,

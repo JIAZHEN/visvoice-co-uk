@@ -139,7 +139,8 @@ h2 {
 .account-chip,
 .tabs,
 .toolbar,
-.category-grid {
+.category-grid,
+.ladder-grid {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -442,6 +443,34 @@ h2 {
     repeating-linear-gradient(90deg, transparent 0 23px, rgba(21, 22, 21, 0.08) 24px);
 }
 
+.ladder-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+
+.ladder-grid button {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-height: 78px;
+  text-align: left;
+}
+
+.ladder-grid strong {
+  font-size: 1rem;
+}
+
+.ladder-grid span {
+  color: rgba(21, 22, 21, 0.56);
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.ladder-grid button.active span {
+  color: rgba(255, 247, 223, 0.72);
+}
+
 .analysis-panel {
   background: #151615;
   color: #fff7df;
@@ -718,6 +747,68 @@ audio {
   margin-bottom: 6px;
 }
 
+.phoneme-section {
+  display: grid;
+  gap: 10px;
+}
+
+.phoneme-section > span {
+  color: #f2c14d;
+  font-size: 0.76rem;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.phoneme-word {
+  display: grid;
+  gap: 12px;
+  border: 1px solid rgba(255, 247, 223, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 247, 223, 0.07);
+  padding: 12px;
+}
+
+.phoneme-word strong {
+  display: block;
+  color: #fff7df;
+  font-size: 1.1rem;
+}
+
+.phoneme-word em,
+.phoneme-word p {
+  color: rgba(255, 247, 223, 0.62);
+  font-style: normal;
+  margin-bottom: 0;
+}
+
+.phoneme-list {
+  display: grid;
+  gap: 8px;
+}
+
+.phoneme-pill {
+  display: grid;
+  gap: 4px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  padding: 10px;
+}
+
+.phoneme-pill b {
+  color: #f2c14d;
+  font-size: 1.1rem;
+}
+
+.phoneme-pill small {
+  color: rgba(255, 247, 223, 0.88);
+  font-weight: 850;
+}
+
+.phoneme-pill p {
+  color: rgba(255, 247, 223, 0.62);
+  line-height: 1.42;
+}
+
 .next-practice {
   border-color: rgba(242, 193, 77, 0.42);
 }
@@ -927,7 +1018,8 @@ audio {
   .sentence-picker,
   .toolbar,
   .metric,
-  .word-grid {
+  .word-grid,
+  .ladder-grid {
     grid-template-columns: 1fr;
   }
 

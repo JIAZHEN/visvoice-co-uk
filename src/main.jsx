@@ -2,11 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 
+const practiceModes = [
+  { id: "phonics", label: "Phonics", description: "Shape one sound" },
+  { id: "letters", label: "Letters", description: "Letter-to-sound patterns" },
+  { id: "words", label: "Words", description: "Build clean words" },
+  { id: "sentences", label: "Sentences", description: "Connect fluent speech" }
+];
 const categories = ["daily", "business", "interview", "IELTS"];
 
 function App() {
   const [sentences, setSentences] = useState([]);
   const [selectedId, setSelectedId] = useState("");
+  const [practiceMode, setPracticeMode] = useState("phonics");
   const [user, setUser] = useState(() => readStoredUser());
   const [token, setToken] = useState(() => localStorage.getItem("pronview-token") || "");
   const [history, setHistory] = useState([]);
@@ -24,13 +31,18 @@ function App() {
     () => sentences.find((sentence) => String(sentence._id || sentence.id) === selectedId),
     [sentences, selectedId]
   );
+  const modeItems = useMemo(
+    () => sentences.filter((sentence) => (sentence.mode || "sentences") === practiceMode),
+    [sentences, practiceMode]
+  );
 
   useEffect(() => {
     fetch("/api/sentences")
       .then((response) => response.json())
       .then((items) => {
         setSentences(items);
-        setSelectedId(String(items[0]?._id || items[0]?.id || ""));
+        const first = items.find((item) => item.mode === "phonics") || items[0];
+        setSelectedId(String(first?._id || first?.id || ""));
       })
       .catch(() => setMessage("Could not load sentences. Is the API running?"));
   }, []);
@@ -108,6 +120,15 @@ function App() {
     utterance.lang = "en-GB";
     utterance.rate = 0.88;
     speechSynthesis.speak(utterance);
+  }
+
+  function choosePracticeMode(mode) {
+    setPracticeMode(mode);
+    setResult(null);
+    setAudioBlob(null);
+    setMessage("");
+    const match = sentences.find((sentence) => (sentence.mode || "sentences") === mode);
+    if (match) setSelectedId(String(match._id || match.id));
   }
 
   async function analyze() {
@@ -195,7 +216,7 @@ function App() {
           <p className="eyebrow">Accent coaching with protected server analysis</p>
           <h1>See your pronunciation. Improve your spoken English.</h1>
           <p>
-            PronView turns recordings into clear waveform, tone, stress, liaison and pause feedback so learners can practise with confidence.
+            PronView guides learners from sounds to letters, words and full sentences, then turns recordings into clear speech feedback.
           </p>
           <div className="hero-actions">
             <a className="button-link primary-link" href="#studio">Open voice studio</a>
@@ -212,23 +233,23 @@ function App() {
       <section id="product" className="product-section">
         <div>
           <p className="eyebrow">Built for serious learners</p>
-          <h2>From quick practice to professional accent analysis.</h2>
+          <h2>Start with one sound. Finish with fluent sentences.</h2>
         </div>
         <div className="product-grid">
           <article>
             <span>01</span>
-            <strong>Record naturally</strong>
-            <p>Real-time waveform feedback helps learners feel rhythm while speaking.</p>
+            <strong>Shape sounds</strong>
+            <p>Practise phonics and letter patterns before they become word-level habits.</p>
           </article>
           <article>
             <span>02</span>
-            <strong>Compare securely</strong>
-            <p>Core scoring logic stays on the backend instead of being exposed in the browser.</p>
+            <strong>Build words</strong>
+            <p>Move from isolated sounds into target words with stress and phoneme coaching.</p>
           </article>
           <article>
             <span>03</span>
-            <strong>Track progress</strong>
-            <p>Accounts, history and sentence categories turn practice into a repeatable habit.</p>
+            <strong>Speak sentences</strong>
+            <p>Connect rhythm, intonation, pauses and pronunciation into real spoken English.</p>
           </article>
         </div>
       </section>
@@ -241,25 +262,40 @@ function App() {
 
       <section id="studio" className="workspace">
         <Panel title="Voice Stage" tone="practice-panel">
-          <div className="category-grid">
-            {categories.map((category) => (
+          <div className="ladder-grid" aria-label="Practice ladder">
+            {practiceModes.map((mode) => (
               <button
-                className={selected?.category === category ? "active" : ""}
-                key={category}
-                onClick={() => {
-                  const match = sentences.find((sentence) => sentence.category === category);
-                  if (match) setSelectedId(String(match._id || match.id));
-                }}
+                className={practiceMode === mode.id ? "active" : ""}
+                key={mode.id}
+                onClick={() => choosePracticeMode(mode.id)}
               >
-                {category}
+                <strong>{mode.label}</strong>
+                <span>{mode.description}</span>
               </button>
             ))}
           </div>
 
+          {practiceMode === "sentences" && (
+            <div className="category-grid">
+              {categories.map((category) => (
+                <button
+                  className={selected?.category === category ? "active" : ""}
+                  key={category}
+                  onClick={() => {
+                    const match = sentences.find((sentence) => sentence.category === category);
+                    if (match) setSelectedId(String(match._id || match.id));
+                  }}
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
+          )}
+
           <label className="field sentence-picker">
-            <span>Sentence</span>
+            <span>{practiceMode === "sentences" ? "Sentence" : "Target"}</span>
             <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
-              {sentences.map((sentence) => (
+              {modeItems.map((sentence) => (
                 <option key={sentence._id || sentence.id} value={sentence._id || sentence.id}>
                   {sentence.text}
                 </option>
@@ -269,7 +305,8 @@ function App() {
 
           <div className="sentence-stage">
             <div className="sentence-meta">
-              <span>{selected?.category || "daily"}</span>
+              <span>{selected?.mode || "sentences"}</span>
+              <span>{selected?.focus || selected?.category || "daily"}</span>
               <span>{selected?.level || "A2"}</span>
             </div>
             <blockquote>{selected?.text || "Loading sentence library..."}</blockquote>
@@ -360,6 +397,30 @@ function CorrectionReport({ result }) {
               <strong>{item.word}</strong>
               {item.heard && item.status !== "correct" && <em>heard: {item.heard}</em>}
               <p>{item.tip}</p>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {result.phonemeFeedback?.length > 0 && (
+        <div className="phoneme-section">
+          <span>Sound diagnosis</span>
+          {result.phonemeFeedback.map((word) => (
+            <article className="phoneme-word" key={`${word.word}-${word.status}`}>
+              <div>
+                <strong>{word.word}</strong>
+                {word.heard && <em>heard as {word.heard}</em>}
+                <p>Stress: {word.stress}</p>
+              </div>
+              <div className="phoneme-list">
+                {word.phonemes.map((phoneme) => (
+                  <div className="phoneme-pill" key={`${word.word}-${phoneme.symbol}`}>
+                    <b>/{phoneme.symbol}/</b>
+                    <small>{phoneme.issue}</small>
+                    <p>{phoneme.tip}</p>
+                  </div>
+                ))}
+              </div>
             </article>
           ))}
         </div>

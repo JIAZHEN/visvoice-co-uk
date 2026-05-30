@@ -21,6 +21,18 @@ describe("POST /api/analyze", () => {
     baseUrl = `http://127.0.0.1:${port}`;
   });
 
+  it("serves the full practice ladder from phonics to sentences", async () => {
+    const { response, body } = await request("/api/sentences");
+    const modes = new Set(body.map((item) => item.mode));
+
+    assert.equal(response.status, 200);
+    assert.ok(modes.has("phonics"));
+    assert.ok(modes.has("letters"));
+    assert.ok(modes.has("words"));
+    assert.ok(modes.has("sentences"));
+    assert.ok(body.some((item) => item.id === "word-station-1" && item.focus === "STAY-shun"));
+  });
+
   after(async () => {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   });
@@ -101,5 +113,7 @@ describe("POST /api/analyze", () => {
     assert.ok(analysis.body.wordFeedback.some((item) => item.status === "misread"));
     assert.deepEqual(analysis.body.extraWords, ["please"]);
     assert.ok(analysis.body.nextPractice.length > 0);
+    assert.ok(analysis.body.phonemeFeedback.some((item) => item.word === "station"));
+    assert.ok(analysis.body.phonemeFeedback.some((item) => item.phonemes.length > 0));
   });
 });

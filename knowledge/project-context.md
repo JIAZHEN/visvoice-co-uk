@@ -78,9 +78,11 @@ npm test
 
 - Homepage: professional promotional landing hero using `public/images/pronview-hero.jpg`, product value cards, and nav anchors into the practice studio
 - Visual direction: distinctive pronunciation-studio UI with a bold voice stage, high-contrast signal report, grid-textured background, and expressive waveform treatment
+- Practice ladder: users can practise `phonics -> letters -> words -> sentences` from the same Voice Stage flow
 - Login and register UI visible near the top of the page for guests
 - Logged-in header state with user name, plan, and logout
 - Sentence category buttons: daily, business, interview, IELTS
+- Practice mode buttons: phonics, letters, words, sentences
 - Sentence selection
 - Browser TTS playback with `SpeechSynthesisUtterance`
 - Microphone recording through `MediaRecorder`
@@ -102,6 +104,8 @@ npm test
 - `POST /api/analyze`: authenticated audio upload and server-side analysis
 - Optional OpenAI transcription on `/api/analyze` when `OPENAI_API_KEY` is configured; defaults to `gpt-4o-mini-transcribe`
 - Word-level alignment feedback: missing words, different words, extra words, word accuracy, pause coaching, and next-practice words
+- Rule-based phoneme-level feedback for missing/misread words using `server/services/phonemeDictionary.js` and `server/services/phonemeDiagnosis.js`
+- Seeded practice items now include phonics, letter-name targets, words, and sentence targets. MongoDB startup upserts seeds by stable `id`.
 - `GET /api/history`: authenticated user history
 - `POST /api/billing/checkout`: Stripe checkout or demo response if Stripe is not configured
 - `POST /api/admin/sentences`: admin-only sentence creation
@@ -116,10 +120,11 @@ npm test
 
 ## Audio Analysis Status
 
-The current analysis is still not full phoneme-level accent correction, but it now combines two layers:
+The current analysis is still not full acoustic phoneme recognition, but it now combines three layers:
 
 - acoustic heuristics from uploaded audio
 - word-level correction from transcript-vs-target alignment
+- rule-based phoneme coaching for missing/misread words
 
 The acoustic layer extracts:
 
@@ -150,15 +155,23 @@ The word-level layer can detect:
 - pause coaching
 - next-practice words
 
+The phoneme layer can return:
+
+- expected IPA-like phoneme symbols per word
+- stress hints such as `STAY-shun`
+- sound-level tips for priority sounds like `/ð/`, `/ʃ/`, `/eɪ/`, `/iː/`, `/ɜː/`
+- inferred confusions for misread words when the expected and heard word phonemes differ
+
 When `OPENAI_API_KEY` is present, the backend calls OpenAI Speech-to-Text at `/v1/audio/transcriptions`; when absent, word-level correction is unavailable unless tests or development calls pass `transcriptText`.
 
-This keeps the core logic off the frontend, but phoneme-level sound diagnosis is still needed for production-grade accent correction.
+This keeps the core logic off the frontend. The next major upgrade for production-grade accent correction is true acoustic phoneme recognition or forced alignment with timestamps inside each word.
 
 Audio and wave comparison tests live in:
 
 - `test/audio-analysis.test.js`: unit tests for feature extraction, waveform buckets, stress scoring, and pronunciation comparison
 - `test/analyze-api.test.js`: integration tests for auth-gated audio upload, backend analysis, and history persistence
 - `test/word-alignment.test.js`: unit tests for transcript-vs-target alignment and correction feedback
+- `test/phoneme-diagnosis.test.js`: unit tests for phoneme dictionary fallback and rule-based phoneme coaching
 
 ## Storage Behavior
 
